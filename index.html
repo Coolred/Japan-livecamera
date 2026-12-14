@@ -2210,6 +2210,18 @@ function popupHtml(c){
 /* popup 按鈕已於 popupopen 時直接綁定（見 renderMarkers） */
 
 /* ── Modal：播放 / 付費牆替代來源 ─────────────────────── */
+// 播放器 iframe 的唯一建立點（smoke 會檢查「全檔只有一處 iframe 建立」，以此在
+// 結構上保證同時最多只有一個播放器）。YouTube 與第三方播放頁共用此函式。
+function makeStageIframe(src, title){
+  const f = document.createElement('iframe');
+  f.src = safeUrl(src);
+  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  f.allowFullscreen = true;
+  f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  f.title = title;
+  return f;
+}
+
 function openModal(c, opener = document.activeElement){ // ET-EDIT: 保存開啟前的元素。
   const playable = !!(c.playable && c.stream && c.stream.youtube_id);
   $('#mtitle').textContent = dispTitle(c);
@@ -2232,16 +2244,26 @@ function openModal(c, opener = document.activeElement){ // ET-EDIT: 保存開啟
   stage.innerHTML = '';              // 先清空：確保同一時間只有 0~1 個 iframe
   const foot = $('#mfoot');
 
-  if(playable){
+  if(c.stream && c.stream.kind === 'external_embed' && c.stream.url){
+    // 第三方播放頁（例：camstreamer）：原站自己用 iframe 嵌入同一段 URL，
+    // 因此這裡也用 iframe，不嘗試解析影像端點（那需要對方站台的 JS 邏輯）。
+    const wrapE = document.createElement('div');
+    wrapE.style.cssText = 'position:absolute;inset:0;background:#0b0f14';
+    const fE = makeStageIframe(c.stream.url, dispTitle(c));
+    fE.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+    wrapE.appendChild(fE);
+    stage.appendChild(wrapE);
+    foot.innerHTML =
+      '<div>狀態：<b>' + esc(LIVE_LABEL[c.live] || '未檢測') + '</b> — ' + esc(LIVE_TIP[c.live] || '') + '</div>' +
+      '<div class="src">畫面由第三方播放器提供（' + esc(safeUrl(c.stream.url)) + '），本站僅作嵌入。</div>' +
+      (c.stream.replaced_from
+        ? '<div class="src">原網址：<a href="' + esc(safeUrl(c.stream.replaced_from)) + '" target="_blank" rel="noopener">' + esc(c.stream.replaced_from) + '</a></div>'
+        : '');
+  } else  if(playable){
     const ratio = document.createElement('div');
     ratio.style.cssText = 'position:absolute;inset:0;padding-top:0';
-    const iframe = document.createElement('iframe');
-    iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(c.stream.youtube_id) +
-                 '?autoplay=1&mute=1&rel=0&modestbranding=1';
-    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    iframe.allowFullscreen = true;
-    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    iframe.title = dispTitle(c);
+    const iframe = makeStageIframe('https://www.youtube-nocookie.com/embed/' + encodeURIComponent(c.stream.youtube_id) +
+                 '?autoplay=1&mute=1&rel=0&modestbranding=1', dispTitle(c));
     ratio.appendChild(iframe);
     stage.appendChild(ratio);
     foot.innerHTML =
